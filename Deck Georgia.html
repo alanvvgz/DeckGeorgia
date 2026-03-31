@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Deck Pro Georgia – Schedule a Service</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{
+      font-family:'Segoe UI',sans-serif;
+      background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);
+      min-height:100vh;display:flex;align-items:center;justify-content:center;
+    }
+    .hero{text-align:center;color:white;padding:40px 20px}
+    .hero h1{font-size:2.5rem;font-weight:800;margin-bottom:10px}
+    .hero h1 span{color:#f4a634}
+    .hero p{font-size:1.1rem;opacity:.8;margin-bottom:30px}
+    .badges{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:40px}
+    .badge{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:6px 16px;font-size:.85rem}
+
+    #chat-btn{
+      position:fixed;bottom:28px;right:28px;width:64px;height:64px;border-radius:50%;
+      background:linear-gradient(135deg,#f4a634,#e8891a);border:none;cursor:pointer;
+      box-shadow:0 6px 24px rgba(244,166,52,.5);display:flex;align-items:center;
+      justify-content:center;font-size:28px;transition:transform .2s,box-shadow .2s;z-index:1000;
+    }
+    #chat-btn:hover{transform:scale(1.1);box-shadow:0 8px 32px rgba(244,166,52,.7)}
+    #chat-btn::after{
+      content:'1';position:absolute;top:-4px;right:-4px;width:20px;height:20px;
+      background:#e74c3c;border-radius:50%;font-size:11px;color:white;font-weight:bold;
+      display:flex;align-items:center;justify-content:center;line-height:20px;
+    }
+
+    #chat-window{
+      position:fixed;bottom:104px;right:28px;width:390px;max-height:640px;
+      background:#fff;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.3);
+      display:none;flex-direction:column;overflow:hidden;z-index:999;
+      animation:slideUp .3s ease;
+    }
+    #chat-window.open{display:flex}
+
+    @media(max-width:480px){
+      #chat-window{bottom:0;right:0;left:0;width:100%;max-height:100dvh;height:100dvh;border-radius:0}
+      #chat-btn{bottom:16px;right:16px}
+      .hero h1{font-size:1.8rem}
+    }
+    @keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+    .chat-header{
+      background:linear-gradient(135deg,#1a1a2e,#0f3460);color:white;
+      padding:14px 18px;display:flex;align-items:center;gap:12px;flex-shrink:0;
+    }
+    .chat-header .avatar{
+      width:42px;height:42px;border-radius:50%;
+      background:linear-gradient(135deg,#f4a634,#e8891a);
+      display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;
+    }
+    .chat-header .info h3{font-size:.95rem;font-weight:700}
+    .chat-header .info p{font-size:.75rem;opacity:.75}
+    .chat-header .status{margin-left:auto;width:10px;height:10px;background:#2ecc71;border-radius:50%;box-shadow:0 0 6px #2ecc71;flex-shrink:0}
+
+    .progress-bar{height:4px;background:#e0e0e0;flex-shrink:0}
+    .progress-fill{height:100%;background:linear-gradient(90deg,#f4a634,#e8891a);transition:width .4s ease}
+    .step-label{text-align:center;font-size:.7rem;color:#aaa;padding:4px 0 2px;background:#f8f9fc;flex-shrink:0}
+
+    #messages{
+      flex:1;overflow-y:auto;padding:14px 12px;
+      display:flex;flex-direction:column;gap:10px;background:#f8f9fc;
+      -webkit-overflow-scrolling:touch;
+    }
+    .msg{
+      max-width:84%;padding:10px 14px;border-radius:16px;
+      font-size:.87rem;line-height:1.5;animation:fadeIn .25s ease;word-break:break-word;
+    }
+    @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+    .msg.bot{background:white;color:#1a1a2e;align-self:flex-start;border-bottom-left-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.07)}
+    .msg.user{background:linear-gradient(135deg,#0f3460,#1a1a2e);color:white;align-self:flex-end;border-bottom-right-radius:4px}
+    .msg.error{background:#fff3f3;color:#c0392b;border-left:4px solid #e74c3c;align-self:flex-start;max-width:90%}
+    .msg.warning{background:#fff8e1;color:#856404;border-left:4px solid #f4a634;align-self:flex-start;max-width:90%}
+    .msg.confirmed{background:linear-gradient(135deg,#d4edda,#c3e6cb);color:#155724;border-left:4px solid #28a745;max-width:95%;align-self:flex-start;font-family:monospace;font-size:.8rem;white-space:pre-line}
+    .msg.map-msg{padding:0;overflow:hidden;max-width:95%;align-self:flex-start;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+    .msg.map-msg iframe{display:block;width:100%;height:190px;border:none}
+
+    /* Availability badge inside messages */
+    .slot-row{display:flex;align-items:center;gap:6px;margin:2px 0;font-size:.83rem}
+    .slot-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+    .slot-dot.free{background:#2ecc71}
+    .slot-dot.taken{background:#e74c3c}
+
+    .quick-replies{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px 10px;background:#f8f9fc;flex-shrink:0}
+    .qr-btn{
+      background:white;border:2px solid #0f3460;color:#0f3460;
+      border-radius:20px;padding:6px 13px;font-size:.8rem;
+      cursor:pointer;font-weight:600;transition:all .2s;white-space:nowrap;
+    }
+    .qr-btn:hover,.qr-btn:active{background:#0f3460;color:white}
+    .qr-btn.taken{
+      border-color:#ccc;color:#aaa;background:#f5f5f5;
+      cursor:not-allowed;text-decoration:line-through;
+    }
+    .qr-btn.taken:hover{background:#f5f5f5;color:#aaa}
+
+    .chat-input{display:flex;padding:10px 12px;gap:8px;border-top:1px solid #eee;background:white;flex-shrink:0}
+    .chat-input input{
+      flex:1;border:1.5px solid #e0e0e0;border-radius:22px;
+      padding:9px 14px;font-size:.88rem;outline:none;transition:border .2s;min-width:0;
+    }
+    .chat-input input:focus{border-color:#f4a634}
+    .chat-input input.invalid{border-color:#e74c3c;background:#fff3f3}
+    .chat-input button{
+      width:42px;height:42px;border-radius:50%;flex-shrink:0;
+      background:linear-gradient(135deg,#f4a634,#e8891a);
+      border:none;cursor:pointer;font-size:18px;
+      display:flex;align-items:center;justify-content:center;transition:transform .2s;
+    }
+    .chat-input button:hover{transform:scale(1.1)}
+    .chat-input button:disabled{opacity:.4;cursor:not-allowed}
+
+    .typing{display:flex;gap:4px;align-items:center;padding:10px 14px}
+    .typing span{width:7px;height:7px;background:#bbb;border-radius:50%;animation:bounce 1s infinite}
+    .typing span:nth-child(2){animation-delay:.15s}
+    .typing span:nth-child(3){animation-delay:.3s}
+    @keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+    .typing-bubble{background:white;border-radius:16px;border-bottom-left-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.07);align-self:flex-start}
+
+    .action-row{display:flex;gap:8px;flex-wrap:wrap;padding:4px 12px 10px;background:#f8f9fc;flex-shrink:0}
+    .action-btn{
+      flex:1;min-width:110px;padding:9px 10px;border:none;border-radius:12px;
+      font-size:.82rem;font-weight:700;cursor:pointer;transition:all .2s;
+      display:flex;align-items:center;justify-content:center;gap:6px;
+    }
+    .action-btn.pdf{background:linear-gradient(135deg,#e74c3c,#c0392b);color:white}
+    .action-btn.webhook{background:linear-gradient(135deg,#2ecc71,#27ae60);color:white}
+    .action-btn.pdf:hover,.action-btn.webhook:hover{filter:brightness(1.1)}
+    .action-btn:disabled{opacity:.5;cursor:not-allowed}
+
+    /* Supabase status pill */
+    #db-status{
+      position:fixed;bottom:100px;left:16px;
+      background:rgba(0,0,0,.7);color:white;
+      border-radius:20px;padding:5px 12px;font-size:.72rem;
+      display:none;z-index:1001;gap:6px;align-items:center;
+    }
+    #db-status.show{display:flex}
+    #db-status .dot{width:8px;height:8px;border-radius:50%;background:#2ecc71}
+    #db-status .dot.err{background:#e74c3c}
+  </style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>🏗️ Deck Pro <span>Georgia</span></h1>
+  <p>Premium Deck &amp; Under Deck Construction</p>
+  <div class="badges">
+    <span class="badge">🏡 New Decks</span>
+    <span class="badge">🌧️ Under Deck Systems</span>
+    <span class="badge">🔧 Deck Repair</span>
+    <span class="badge">🎨 Staining &amp; Painting</span>
+  </div>
+  <p style="opacity:.6;font-size:.9rem">👉 Click the chat button in the bottom right to schedule a free estimate!</p>
+</div>
+
+<button id="chat-btn" onclick="toggleChat()" title="Chat with us">💬</button>
+<div id="db-status"><span class="dot" id="db-dot"></span><span id="db-text">Conectando...</span></div>
+
+<div id="chat-window">
+  <div class="chat-header">
+    <div class="avatar">🤖</div>
+    <div class="info">
+      <h3>Alex — Deck Pro Assistant</h3>
+      <p>Scheduling &amp; Estimates • Georgia</p>
+    </div>
+    <div class="status"></div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progress" style="width:0%"></div></div>
+  <div class="step-label" id="step-label">Step 0 of 9</div>
+
+  <div id="messages"></div>
+  <div id="quick-replies" class="quick-replies"></div>
+  <div id="action-row" class="action-row" style="display:none">
+    <button class="action-btn pdf"     id="btn-pdf"     onclick="downloadPDF()">📄 Download PDF</button>
+    <button class="action-btn webhook" id="btn-webhook" onclick="sendWebhook()">🔗 Send to CRM</button>
+  </div>
+
+  <div class="chat-input">
+    <input type="text" id="user-input" placeholder="Type your message..."
+           onkeydown="if(event.key==='Enter')sendMessage()" autocomplete="off"/>
+    <button id="send-btn" onclick="sendMessage()">➤</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  ⚙️  CONFIG — substitua pelos seus valores
+// ═══════════════════════════════════════════════
+const SUPABASE_URL     = 'https://ieotxwllyirfocxoerwy.supabase.co';   // ← sua URL
+const SUPABASE_ANON_KEY = 'sb_publishable_Y6B1B_5zI4DjwOxVDp11_w_ZkqsJ3N4';               // ← sua anon key
+const WEBHOOK_URL      = 'https://your-webhook-url.com/deck'; // ← opcional
+
+// ═══════════════════════════════════════════════
+//  Supabase client
+// ═══════════════════════════════════════════════
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const ALL_SLOTS = [
+  '🌅 Morning (8AM–11AM)',
+  '☀️ Midday (11AM–1PM)',
+  '🌇 Afternoon (1PM–5PM)'
+];
+const SLOT_LABELS = {
+  '🌅 Morning (8AM–11AM)' : 'Morning (8AM–11AM)',
+  '☀️ Midday (11AM–1PM)'  : 'Midday (11AM–1PM)',
+  '🌇 Afternoon (1PM–5PM)': 'Afternoon (1PM–5PM)'
+};
+
+const TOTAL_STEPS = 9;
+const data = {};
+let step = 0;
+let chatOpened = false;
+let retryCount = 0;
+let bookedSlots = [];   // slots já ocupados na data escolhida
+
+// ═══════════════════════════════════════════════
+//  Testar conexão Supabase ao carregar
+// ═══════════════════════════════════════════════
+(async () => {
+  const pill = document.getElementById('db-status');
+  const dot  = document.getElementById('db-dot');
+  const txt  = document.getElementById('db-text');
+  pill.classList.add('show');
+  try {
+    const { error } = await db.from('appointments').select('id').limit(1);
+    if (error) throw error;
+    dot.classList.remove('err'); txt.textContent = 'Supabase conectado ✓';
+    setTimeout(() => pill.classList.remove('show'), 3000);
+  } catch(e) {
+    dot.classList.add('err'); txt.textContent = 'Supabase: erro de conexão';
+  }
+})();
+
+// ═══════════════════════════════════════════════
+//  Steps definition
+// ═══════════════════════════════════════════════
+const steps = [
+  {
+    key:'name',
+    question:"👋 Hi! I'm **Alex**, your Deck Pro scheduling assistant!\n\nCould I get your **full name** to get started?",
+    quickReplies:[],placeholder:'e.g. John Smith',
+    validate(v){
+      if(v.trim().split(/\s+/).length<2) return '⚠️ Please enter your **first and last name** (e.g. John Smith).';
+      if(!/^[a-zA-ZÀ-ÿ\s'-]+$/.test(v)) return '⚠️ Name should only contain letters.';
+      return null;
+    }
+  },
+  {
+    key:'phone',
+    question:"Thanks, {name}! 😊\n\nWhat's the best **phone number** to reach you?\n_(Format: (XXX) XXX-XXXX or 10 digits)_",
+    quickReplies:[],placeholder:'e.g. (678) 555-1234',
+    validate(v){
+      if(v.replace(/\D/g,'').length!==10) return '⚠️ Please enter a valid **10-digit US phone number**.';
+      return null;
+    },
+    format(v){const d=v.replace(/\D/g,'');return`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`}
+  },
+  {
+    key:'email',
+    question:"And your **email address**?\n_(We'll send your confirmation here)_",
+    quickReplies:[],placeholder:'e.g. john@email.com',
+    validate(v){
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())) return '⚠️ Please enter a valid **email address**.';
+      return null;
+    },
+    format(v){return v.trim().toLowerCase()}
+  },
+  {
+    key:'address',
+    question:"Got it! What's the **job site address**?\n_(Street number + Street name + City)_",
+    quickReplies:[],placeholder:'e.g. 123 Maple Street, Atlanta',
+    validate(v){
+      if(v.trim().length<10) return '⚠️ Please enter a more complete address including street and city.';
+      if(!/\d/.test(v)) return '⚠️ Address must include a **street number**.';
+      return null;
+    }
+  },
+  {
+    key:'zip',
+    question:"And the **zip code**? _(Must be a Georgia zip code)_",
+    quickReplies:[],placeholder:'e.g. 30301',
+    validate(v){
+      const z=v.trim();
+      if(!/^\d{5}$/.test(z)) return '⚠️ Zip code must be exactly **5 digits**.';
+      if(!z.startsWith('3')) return '⚠️ That doesn\'t look like a **Georgia zip code**. GA zips start with 3.';
+      return null;
+    }
+  },
+  {
+    key:'service',
+    question:"What **service** are you interested in?\n_(Select one below or type your choice)_",
+    quickReplies:['🏗️ New Deck','🌧️ Under Deck System','🔧 Deck Repair','🎨 Staining / Painting','📋 Free Estimate'],
+    placeholder:'Select a service above or type here',
+    validate(v){
+      const ok=['new deck','under deck','deck repair','staining','painting','free estimate','estimate'];
+      if(!ok.some(s=>v.toLowerCase().includes(s)))
+        return '⚠️ Please select a valid service from the options above.';
+      return null;
+    }
+  },
+  {
+    key:'date',
+    question:"What's your **preferred date** for the visit?\n_(Must be a future weekday — e.g. April 20, 2026)_",
+    quickReplies:[],placeholder:'e.g. April 20, 2026',
+    validate(v){
+      const p=new Date(v);
+      if(isNaN(p.getTime())) return '⚠️ Couldn\'t understand that date. Try: **April 20, 2026** or **04/20/2026**';
+      const today=new Date();today.setHours(0,0,0,0);
+      if(p<=today) return '⚠️ The date must be in the **future**.';
+      if(p.getDay()===0) return '⚠️ We\'re closed on **Sundays**. Please pick Mon–Sat.';
+      return null;
+    },
+    format(v){
+      return new Date(v).toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+    },
+    // raw ISO date (YYYY-MM-DD) stored separately for Supabase query
+    formatRaw(v){
+      const d=new Date(v);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+  },
+  // Step 7: time — quickReplies are built dynamically after fetching availability
+  {
+    key:'time',
+    question:"Here are the **available time slots** for that date:\n_(Slots already booked are shown as unavailable)_",
+    quickReplies:[], // filled dynamically
+    placeholder:'Select a time slot above',
+    validate(v){
+      const ok=['morning','midday','afternoon','8am','11am','1pm','5pm'];
+      if(!ok.some(s=>v.toLowerCase().includes(s)))
+        return '⚠️ Please select one of the available time slots.';
+      // Check if the typed slot is already booked
+      const label = Object.values(SLOT_LABELS).find(l=>v.toLowerCase().includes(l.toLowerCase().split(' ')[0]));
+      const key   = Object.keys(SLOT_LABELS).find(k=>SLOT_LABELS[k]===label) || v;
+      if(bookedSlots.includes(key))
+        return '⚠️ That slot is **already booked**. Please choose another time.';
+      return null;
+    }
+  },
+  {
+    key:'notes',
+    question:"Almost done! 🎉 Any **special instructions**?\n_(Gate code, pets, parking info, etc.)_\n\nOr tap **'No notes'** to skip.",
+    quickReplies:['No notes'],placeholder:'e.g. Side gate is unlocked, dog inside',
+    validate(v){return null}
+  },
+];
+
+// ═══════════════════════════════════════════════
+//  UI helpers
+// ═══════════════════════════════════════════════
+function updateProgress(){
+  const pct=Math.round((step/TOTAL_STEPS)*100);
+  document.getElementById('progress').style.width=pct+'%';
+  document.getElementById('step-label').textContent=`Step ${Math.min(step,TOTAL_STEPS)} of ${TOTAL_STEPS}`;
+}
+function toggleChat(){
+  const win=document.getElementById('chat-window');
+  win.classList.toggle('open');
+  if(!chatOpened){
+    chatOpened=true; updateProgress();
+    setTimeout(()=>botTyping(()=>{
+      setPlaceholder(steps[0].placeholder);
+      botSay(steps[0].question,steps[0].quickReplies);
+    }),600);
+  }
+}
+function setPlaceholder(t){
+  const i=document.getElementById('user-input');
+  i.placeholder=t||'Type your message...';
+  i.classList.remove('invalid');
+}
+function botSay(text,replies=[],type='bot'){
+  const msgs=document.getElementById('messages');
+  const div=document.createElement('div');
+  div.className=`msg ${type}`;
+  div.innerHTML=text.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+  msgs.appendChild(div);
+  msgs.scrollTop=msgs.scrollHeight;
+  setQuickReplies(replies);
+}
+function setQuickReplies(replies,takenList=[]){
+  const qr=document.getElementById('quick-replies');
+  qr.innerHTML='';
+  replies.forEach(r=>{
+    const btn=document.createElement('button');
+    btn.className='qr-btn'+(takenList.includes(r)?' taken':'');
+    btn.textContent=takenList.includes(r)?r+' ❌':r;
+    if(!takenList.includes(r)) btn.onclick=()=>handleInput(r);
+    qr.appendChild(btn);
+  });
+}
+function userSay(text){
+  const msgs=document.getElementById('messages');
+  const div=document.createElement('div');
+  div.className='msg user'; div.textContent=text;
+  msgs.appendChild(div); msgs.scrollTop=msgs.scrollHeight;
+  document.getElementById('quick-replies').innerHTML='';
+}
+function botTyping(cb,delay){
+  const msgs=document.getElementById('messages');
+  const b=document.createElement('div');
+  b.className='msg typing-bubble';
+  b.innerHTML='<div class="typing"><span></span><span></span><span></span></div>';
+  msgs.appendChild(b); msgs.scrollTop=msgs.scrollHeight;
+  setTimeout(()=>{try{msgs.removeChild(b)}catch(e){}cb();},delay||(900+Math.random()*400));
+}
+function showMap(address,zip){
+  const q=encodeURIComponent(`${address}, GA ${zip}, USA`);
+  const msgs=document.getElementById('messages');
+  const div=document.createElement('div');
+  div.className='msg map-msg';
+  div.innerHTML=`<iframe loading="lazy"
+    src="https://maps.google.com/maps?q=${q}&output=embed&z=14"
+    allowfullscreen></iframe>`;
+  msgs.appendChild(div); msgs.scrollTop=msgs.scrollHeight;
+}
+
+// Availability summary message (with colored dots)
+function showAvailabilityInfo(taken){
+  const msgs=document.getElementById('messages');
+  const div=document.createElement('div');
+  div.className='msg bot';
+  const rows=ALL_SLOTS.map(s=>{
+    const isTaken=taken.includes(s);
+    return `<div class="slot-row">
+      <span class="slot-dot ${isTaken?'taken':'free'}"></span>
+      <span>${s} — <strong>${isTaken?'Booked ❌':'Available ✅'}</strong></span>
+    </div>`;
+  }).join('');
+  div.innerHTML=rows;
+  msgs.appendChild(div); msgs.scrollTop=msgs.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════
+//  Supabase — buscar turnos ocupados numa data
+// ═══════════════════════════════════════════════
+async function fetchBookedSlots(isoDate){
+  try{
+    const {data:rows,error}=await db
+      .from('appointments')
+      .select('time_slot')
+      .eq('date',isoDate);
+    if(error) throw error;
+    // Map DB label back to emoji key
+    const reverseMap={};
+    Object.entries(SLOT_LABELS).forEach(([k,v])=>reverseMap[v]=k);
+    return (rows||[]).map(r=>reverseMap[r.time_slot]||r.time_slot);
+  }catch(e){
+    console.error('fetchBookedSlots error',e);
+    return [];
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  Supabase — inserir agendamento
+// ═══════════════════════════════════════════════
+async function saveAppointment(){
+  const serviceMap={
+    '🏗️ New Deck':'New Deck','🌧️ Under Deck System':'Under Deck System',
+    '🔧 Deck Repair':'Deck Repair','🎨 Staining / Painting':'Staining / Painting',
+    '📋 Free Estimate':'Free Estimate'
+  };
+  const notes=(!data.notes||/no.?note/i.test(data.notes)||data.notes.toLowerCase()==='none')
+    ?null:data.notes;
+
+  const {error}=await db.from('appointments').insert({
+    name      : data.name,
+    phone     : data.phone,
+    email     : data.email,
+    address   : `${data.address}, GA ${data.zip}`,
+    zip       : data.zip,
+    service   : serviceMap[data.service]||data.service,
+    date      : data._dateISO,
+    time_slot : SLOT_LABELS[data.time]||data.time,
+    notes     : notes
+  });
+
+  if(error){
+    // Unique constraint violation = slot foi tomado agora mesmo
+    if(error.code==='23505'){
+      return 'conflict';
+    }
+    console.error('Insert error',error);
+    return 'error';
+  }
+  return 'ok';
+}
+
+// ═══════════════════════════════════════════════
+//  Input handler (async)
+// ═══════════════════════════════════════════════
+function sendMessage(){
+  const inp=document.getElementById('user-input');
+  const text=inp.value.trim();
+  if(!text) return;
+  inp.value='';
+  handleInput(text);
+}
+
+async function handleInput(raw){
+  if(step>=steps.length) return;
+  const cur=steps[step];
+  const err=cur.validate(raw);
+  userSay(raw);
+
+  if(err){
+    retryCount++;
+    const inp=document.getElementById('user-input');
+    inp.classList.add('invalid');
+    setTimeout(()=>inp.classList.remove('invalid'),1500);
+    const extra=retryCount>=3?'\n\n📞 Having trouble? Call us directly!':'';
+    botTyping(()=>botSay(err+extra, step===7?[]:cur.quickReplies,'error'));
+    return;
+  }
+
+  retryCount=0;
+  const value=cur.format?cur.format(raw):raw;
+  data[cur.key]=value;
+
+  // Save raw ISO date for Supabase
+  if(cur.key==='date' && cur.formatRaw){
+    data._dateISO=cur.formatRaw(raw);
+  }
+
+  step++;
+  updateProgress();
+
+  // After zip → show map
+  if(cur.key==='zip'){
+    setTimeout(()=>showMap(data.address,data.zip),300);
+  }
+
+  // After date → fetch availability BEFORE showing time step
+  if(cur.key==='date'){
+    setInputLocked(true);
+    botTyping(async()=>{
+      botSay('🔍 Checking available time slots for **'+data.date+'**...', []);
+      bookedSlots=await fetchBookedSlots(data._dateISO);
+      const available=ALL_SLOTS.filter(s=>!bookedSlots.includes(s));
+
+      if(available.length===0){
+        // All slots booked for that day
+        step--; // go back to date step
+        updateProgress();
+        setInputLocked(false);
+        botTyping(()=>botSay(
+          '😔 Sorry — **all time slots are booked** for '+data.date+'.\n\nPlease choose a **different date**.',
+          [],'warning'
+        ));
+        return;
+      }
+
+      // Show availability summary
+      showAvailabilityInfo(bookedSlots);
+
+      // Show time step with dynamic quick replies
+      steps[7].quickReplies=ALL_SLOTS; // all shown, taken ones grayed out
+      setInputLocked(false);
+      setPlaceholder(steps[step].placeholder);
+
+      const q=steps[step].question.replace('{name}',data.name?data.name.split(' ')[0]:'');
+      botTyping(()=>{
+        botSay(q,[]);
+        setQuickReplies(ALL_SLOTS, bookedSlots);
+      },400);
+    },700);
+    return;
+  }
+
+  if(step<steps.length){
+    const q=steps[step].question.replace('{name}',data.name?data.name.split(' ')[0]:'');
+    botTyping(()=>{
+      setPlaceholder(steps[step].placeholder);
+      botSay(q,steps[step].quickReplies);
+    });
+  } else {
+    // Final step: save to Supabase
+    setInputLocked(true);
+    botTyping(async()=>{
+      botSay('⏳ Saving your appointment...', []);
+      const result=await saveAppointment();
+
+      if(result==='conflict'){
+        // Slot was taken between selection and submit
+        step=7; updateProgress(); // back to time step
+        bookedSlots=await fetchBookedSlots(data._dateISO);
+        showAvailabilityInfo(bookedSlots);
+        setInputLocked(false);
+        botTyping(()=>botSay(
+          '⚠️ **Oops!** That slot was just booked by someone else.\n\nPlease pick another available time slot.',
+          [],
+          'warning'
+        ),400);
+        setQuickReplies(ALL_SLOTS, bookedSlots);
+        return;
+      }
+
+      if(result==='error'){
+        setInputLocked(false);
+        botTyping(()=>botSay(
+          '❌ **Database error.** Please try again or call us directly.',
+          [],'error'
+        ));
+        return;
+      }
+
+      // Success!
+      setInputLocked(false);
+      showConfirmation();
+    },800);
+  }
+}
+
+function setInputLocked(lock){
+  document.getElementById('user-input').disabled=lock;
+  document.getElementById('send-btn').disabled=lock;
+}
+
+// ═══════════════════════════════════════════════
+//  Confirmation card
+// ═══════════════════════════════════════════════
+function showConfirmation(){
+  const serviceMap={
+    '🏗️ New Deck':'New Deck','🌧️ Under Deck System':'Under Deck System',
+    '🔧 Deck Repair':'Deck Repair','🎨 Staining / Painting':'Staining / Painting',
+    '📋 Free Estimate':'Free Estimate'
+  };
+  const service=serviceMap[data.service]||data.service;
+  const time=SLOT_LABELS[data.time]||data.time;
+  const notes=(!data.notes||/no.?note/i.test(data.notes)||data.notes.toLowerCase()==='none')?'—':data.notes;
+
+  const card=
+`━━━━━━━━━━━━━━━━━━━━━━━
+  DECK PRO GEORGIA
+  APPOINTMENT CONFIRMED
+━━━━━━━━━━━━━━━━━━━━━━━
+Name    : ${data.name}
+Phone   : ${data.phone}
+Email   : ${data.email}
+Address : ${data.address}, GA ${data.zip}
+Service : ${service}
+Date    : ${data.date}
+Time    : ${time}
+Notes   : ${notes}
+━━━━━━━━━━━━━━━━━━━━━━━
+Status  : SAVED IN DB ✅`;
+
+  const msgs=document.getElementById('messages');
+  const div=document.createElement('div');
+  div.className='msg confirmed'; div.textContent=card;
+  msgs.appendChild(div); msgs.scrollTop=msgs.scrollHeight;
+
+  document.getElementById('action-row').style.display='flex';
+  setQuickReplies([]);
+  setInputLocked(true);
+
+  setTimeout(()=>{
+    botTyping(()=>botSay(
+      `You're all set, **${data.name.split(' ')[0]}**! 🎉\n\nWe'll see you on **${data.date}** (${time}).\n\nConfirmation sent to **${data.email}**. Thank you for choosing Deck Pro Georgia! 🏗️`,
+      ['📅 Schedule Another','📞 Call Us']
+    ));
+  },800);
+}
+
+// ═══════════════════════════════════════════════
+//  PDF Download
+// ═══════════════════════════════════════════════
+function downloadPDF(){
+  const btn=document.getElementById('btn-pdf');
+  btn.disabled=true; btn.textContent='⏳ Generating...';
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'pt',format:'letter'});
+
+  const service=(data.service.replace(/[🏗️🌧️🔧🎨📋]/u,'').trim())||data.service;
+  const time=SLOT_LABELS[data.time]||data.time;
+  const notes=(!data.notes||/no.?note/i.test(data.notes))?'None':data.notes;
+
+  doc.setFillColor(15,52,96); doc.rect(0,0,612,80,'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(22); doc.setFont('helvetica','bold');
+  doc.text('DECK PRO GEORGIA',40,36);
+  doc.setFontSize(11); doc.setFont('helvetica','normal');
+  doc.text('Appointment Confirmation',40,56);
+  doc.text(new Date().toLocaleString(),572,56,{align:'right'});
+
+  doc.setFillColor(244,166,52); doc.rect(0,80,612,4,'F');
+
+  doc.setFillColor(40,167,69); doc.roundedRect(40,100,145,26,6,6,'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(11); doc.setFont('helvetica','bold');
+  doc.text('SAVED IN DATABASE',55,118);
+
+  doc.setFillColor(248,249,252); doc.roundedRect(30,140,552,310,10,10,'F');
+  doc.setDrawColor(220,220,220);  doc.roundedRect(30,140,552,310,10,10,'S');
+
+  const fields=[
+    ['Name',data.name],['Phone',data.phone],['Email',data.email],
+    ['Address',`${data.address}, GA ${data.zip}`],
+    ['Service',service],['Date',data.date],['Time',time],['Notes',notes]
+  ];
+  let y=168;
+  fields.forEach(([label,value])=>{
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(120,120,120);
+    doc.text(label.toUpperCase(),50,y);
+    doc.setFont('helvetica','normal'); doc.setFontSize(12); doc.setTextColor(26,26,46);
+    doc.text(String(value),170,y);
+    doc.setDrawColor(235,235,235); doc.line(50,y+8,562,y+8);
+    y+=36;
+  });
+
+  doc.setFillColor(15,52,96); doc.rect(0,740,612,50,'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(9);
+  doc.text('Deck Pro Georgia  |  Premium Deck & Under Deck Construction',306,762,{align:'center'});
+  doc.text('Thank you for choosing us!',306,778,{align:'center'});
+
+  doc.save(`DeckPro_${data.name.replace(/\s+/g,'_')}.pdf`);
+  btn.disabled=false; btn.textContent='📄 Download PDF';
+}
+
+// ═══════════════════════════════════════════════
+//  Webhook
+// ═══════════════════════════════════════════════
+async function sendWebhook(){
+  const btn=document.getElementById('btn-webhook');
+  btn.disabled=true; btn.textContent='⏳ Sending...';
+  const serviceMap={
+    '🏗️ New Deck':'New Deck','🌧️ Under Deck System':'Under Deck System',
+    '🔧 Deck Repair':'Deck Repair','🎨 Staining / Painting':'Staining / Painting',
+    '📋 Free Estimate':'Free Estimate'
+  };
+  const payload={
+    source:'Deck Pro Georgia Chat',
+    submitted_at:new Date().toISOString(),
+    name:data.name, phone:data.phone, email:data.email,
+    address:`${data.address}, GA ${data.zip}`, zip:data.zip,
+    service:serviceMap[data.service]||data.service,
+    date:data.date, date_iso:data._dateISO,
+    time:SLOT_LABELS[data.time]||data.time,
+    notes:data.notes||'None'
+  };
+  try{
+    const res=await fetch(WEBHOOK_URL,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    btn.textContent='✅ Sent!';
+    botTyping(()=>botSay('✅ **Data sent to CRM successfully!**',[]),600);
+  }catch(e){
+    btn.disabled=false; btn.textContent='🔗 Send to CRM';
+    botTyping(()=>botSay(`⚠️ **Webhook failed:** ${e.message}\n\nVerify your WEBHOOK_URL config.`,[],'error'),600);
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  Post-confirmation buttons
+// ═══════════════════════════════════════════════
+document.addEventListener('click',e=>{
+  if(!e.target.classList.contains('qr-btn')||e.target.classList.contains('taken')) return;
+
+  if(e.target.textContent==='📅 Schedule Another'){
+    Object.keys(data).forEach(k=>delete data[k]);
+    step=0; retryCount=0; bookedSlots=[];
+    document.getElementById('messages').innerHTML='';
+    document.getElementById('quick-replies').innerHTML='';
+    document.getElementById('action-row').style.display='none';
+    setInputLocked(false); updateProgress();
+    setTimeout(()=>botTyping(()=>{
+      setPlaceholder(steps[0].placeholder);
+      botSay(steps[0].question,steps[0].quickReplies);
+    }),400);
+  }
+  if(e.target.textContent==='📞 Call Us'){
+    botTyping(()=>botSay('📞 **Give us a call anytime!**\n\nWe\'re happy to assist you directly. Thank you for choosing Deck Pro Georgia! 🏗️',[]));
+  }
+});
+</script>
+</body>
+</html>
